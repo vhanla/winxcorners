@@ -6,7 +6,7 @@ unit conditionsHelper;
 interface
 
 uses
-  Windows, SysUtils, Classes, StrUtils;
+  Windows, SysUtils, Classes, StrUtils, Messages;
 
 type
   TConditionType = (ctForeground, ctGlobal);
@@ -44,6 +44,40 @@ begin
   else
     Result := '';
 end;
+
+function GetWindowTextTimeout(hWnd: HWND; Timeout: Cardinal): string;
+var
+  Len: LRESULT;
+  Res: LRESULT;
+begin
+  Result := '';
+
+  Len := SendMessageTimeout(
+    hWnd,
+    WM_GETTEXTLENGTH,
+    0,
+    0,
+    SMTO_ABORTIFHUNG or SMTO_BLOCK,
+    Timeout,
+    @Res
+  );
+
+  if Len = 0 then
+    Exit;
+
+  SetLength(Result, Res);
+
+  SendMessageTimeout(
+    hWnd,
+    WM_GETTEXT,
+    Res + 1,
+    LPARAM(PChar(Result)),
+    SMTO_ABORTIFHUNG or SMTO_BLOCK,
+    Timeout,
+    @Res
+  );
+end;
+
 
 function GetWindowClassname(hWnd: HWND): string;
 var
@@ -132,8 +166,14 @@ begin
         end;
         else
           case State of
-            psClass: CurrentCondition^.ClassName := CurrentCondition^.ClassName + Input[I];
-            psTitle: CurrentCondition^.TitleText := CurrentCondition^.TitleText + Input[I];
+            psClass: begin
+              if Assigned(CurrentCondition) then
+                CurrentCondition^.ClassName := CurrentCondition^.ClassName + Input[I];
+            end;
+            psTitle: begin
+              if Assigned(CurrentCondition) then
+                CurrentCondition^.TitleText := CurrentCondition^.TitleText + Input[I];
+            end;
             psHotkey: HotkeySequence := HotkeySequence + Input[I];
             psElseHotkey: ElseHotkeySequence := ElseHotkeySequence + Input[I];
           end;

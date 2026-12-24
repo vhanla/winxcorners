@@ -250,7 +250,8 @@ var
 begin
   for y:= 0 to Height - 1 do
   begin
-    pd := Pointer(Integer(Dest) + ((DestHeight - 1 - DestY - y) * DestWidth + DestX) * 4);
+    ///pd := Pointer(Integer(Dest) + ((DestHeight - 1 - DestY - y) * DestWidth + DestX) * 4);
+    pd := PARGB(PByte(Dest) + NativeInt(DestHeight - 1 - DestY - y) * DestWidth * 4 + NativeInt(DestX) * 4);
     for x:= 0 to Width - 1 do
     begin
       rs := 0;
@@ -262,7 +263,8 @@ begin
       for x1:= x - Radius to x + Radius do
       begin
         if (y1 >= 0) and (y1 < SrcHeight - SrcY) and (x1 >= 0) and (x1 < SrcWidth - SrcX) then
-        with PARGB(Integer(Src) + ((SrcHeight - 1 - SrcY - y1) * SrcWidth + (SrcX + x1)) * 4)^ do
+        ///with PARGB(Integer(Src) + ((SrcHeight - 1 - SrcY - y1) * SrcWidth + (SrcX + x1)) * 4)^ do
+        with PARGB(PByte(Src) + NativeInt(SrcHeight - 1 - SrcY - y1) * SrcWidth * 4 + NativeInt(SrcX + x1) * 4)^ do
         begin
           inc(rs, r);
           inc(gs, g);
@@ -271,7 +273,8 @@ begin
           inc(i);
         end;
       end;
-      if (@BlurProc = NIL) then
+      ///if (@BlurProc = NIL) then
+      if Assigned(BlurProc) then
       begin
         pd^.r := Round(rs div i * Alpha / 255);
         pd^.g := Round(gs div i * Alpha / 255);
@@ -651,7 +654,8 @@ end;
 
 function TGdipDIB.GetPixels(X, Y: Integer): Pointer;
 begin
-  Result := Pointer(Integer(FBits) + (FWidth * (FHeight - 1 - Y) + X) * 4);
+  ///Result := Pointer(Integer(FBits) + (FWidth * (FHeight - 1 - Y) + X) * 4);
+  Result := PByte(FBits) + (NativeInt(FWidth) * (FHeight - 1 - Y) + X) * 4;
 end;
 
 function TGdipDIB.GetSize: Integer;
@@ -719,7 +723,8 @@ begin
   for y:= ARect.Top to ARect.Bottom - 1 do
   if (y >= 0) and (y < FHeight) then
   begin
-    Integer(p) := Integer(FBits) + (FHeight - 1 - y) * 4 * FWidth;
+    ///Integer(p) := Integer(FBits) + (FHeight - 1 - y) * 4 * FWidth;
+    p := PARGBArray(PByte(FBits) + NativeInt(FHeight - 1 - y) * 4 * FWidth);
     for x:= ARect.Left to ARect.Right - 1 do
     if (x >= 0) and (x < Width) then
       p[x].c := Color;
@@ -757,7 +762,8 @@ begin
   for y:= ARect.Top to ARect.Bottom - 1 do
   begin
     if (y < 0) or (y >= FHeight) then Break;
-    Integer(p) := Integer(FBits) + (FHeight - 1 - y) * 4 * FWidth;
+    ///Integer(p) := Integer(FBits) + (FHeight - 1 - y) * 4 * FWidth;
+    p := PARGBArray(PByte(FBits) + NativeInt(FHeight - 1 - y) * 4 * FWidth);
     for x:= ARect.Left to ARect.Right - 1 do
     begin
       if (x < 0) or (x >= FWidth) then Break;
@@ -783,8 +789,10 @@ var
   pD, pS: PARGB;
   sD, sS: Integer;
 begin
-  Integer(pD) := Integer(FBits) + (DestRect.Top * FWidth + DestRect.Left) * 4;
-  Integer(pS) := Integer(Src.FBits) + (SrcRect.Top * Src.FWidth + SrcRect.Left) * 4;
+  ///Integer(pD) := Integer(FBits) + (DestRect.Top * FWidth + DestRect.Left) * 4;
+  ///Integer(pS) := Integer(Src.FBits) + (SrcRect.Top * Src.FWidth + SrcRect.Left) * 4;
+  pD := PARGB(PByte(FBits) + (NativeInt(DestRect.Top) * FWidth + DestRect.Left) * 4);
+  pS := PARGB(PByte(Src.FBits) + (NativeInt(SrcRect.Top) * Src.FWidth + SrcRect.Left) * 4);
   sD := FWidth - DestRect.Right + DestRect.Left;
   sS := Src.FWidth - SrcRect.Right + SrcRect.Left;
   for y:= DestRect.Top to DestRect.Bottom - 1 do
@@ -900,8 +908,10 @@ begin
     if (DestY + y >= 0) and (DestY + y < FHeight) and
       (SrcY + y >= 0) and (SrcY + y < Src.FHeight) then
     begin
-      Integer(pD) := Integer(FBits) + ((FHeight - 1 - DestY - (Height - 1 - y)) * FWidth + DestX) * 4;
-      Integer(pS) := Integer(Src.FBits) + ((Src.FHeight - 1 - SrcY - y) * Src.FWidth + SrcX) * 4;
+      ///Integer(pD) := Integer(FBits) + ((FHeight - 1 - DestY - (Height - 1 - y)) * FWidth + DestX) * 4;
+      ///Integer(pS) := Integer(Src.FBits) + ((Src.FHeight - 1 - SrcY - y) * Src.FWidth + SrcX) * 4;
+      pD := PARGB(PByte(FBits) + (NativeInt(FHeight - 1 - DestY - (Height - 1 - y)) * FWidth + DestX) * 4);
+      pS := PARGB(PByte(Src.FBits) + (NativeInt(Src.FHeight - 1 - SrcY - y) * Src.FWidth + SrcX) * 4);
       for x:= 0 to Width - 1 do
       begin
         if (DestX + x >= 0) and (DestX + x < FWidth) and

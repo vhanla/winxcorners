@@ -2,6 +2,10 @@
 Functions that we will be using
 
 Changelog:
+25-09-06
+- Add get icon function using the same fallback methods the Windows Shell uses.
+25-08-08
+- Process priority selector
 24-12-02
 - Add Raw Input constants and functions
 24-07-27
@@ -23,8 +27,12 @@ unit functions;
 interface
 
 uses
-Windows, Classes, TlHelp32, PsAPI, SysUtils, Registry, Graphics, DWMApi, PNGImage,
-OleAcc, Variants, DirectDraw, ActiveX, ShellAPI, Math, ShlObj;
+Windows, Classes, TlHelp32, PsAPI, SysUtils, {$IFDEF VER200}Registry{$ELSE}Win.Registry{$ENDIF}, Graphics, DWMApi, PNGImage,
+OleAcc, Variants, DirectDraw, ActiveX, ShellAPI, Math, ShlObj, Messages;
+
+const
+  ABOVE_NORMAL_PRIORITY_CLASS = $00008000; // more appropriate for our purpose
+  BELOW_NORMAL_PRIORITY_CLASS = $00004000; // not recommended for mouse tracking, specially if the goal is responsiveness
 
 const
     DWMAPI_DLL = 'dwmapi.dll';
@@ -213,6 +221,9 @@ function GetPreferredUILanguages: string;
 function LoadMUIString(MUIPath: string; ResourceID: Integer): string;
 function GetWindowsPath: string;
 
+procedure SetProcessPriority(PriorityLevel: Integer);
+procedure ApplyUserSelectedPriority(UserChoice: Integer);
+
 // For Windows 11 and above
 function AllowDarkModeForWindow(hWnd: HWND; fEnable: BOOL): BOOL; stdcall;
   external 'uxtheme.dll' index 133;
@@ -253,11 +264,16 @@ function RegisterRawInputDevices(pRawInputDevices: PRAWINPUTDEVICE;
 function GetRawInputData(hRawInput: HRAWINPUT; uiCommand: UINT; pData: Pointer; var pcbSize: UINT; cbSizeHeader: UINT): UINT; stdcall;
   external 'user32.dll';
 
+{$IFNDEF VER370}
+function GetClassLongPtr(hWnd: HWND; nIndex: Integer): ULONG_PTR; stdcall;
+external user32 name 'GetClassLongW';
+{$ENDIF}
 
 implementation
 
 uses
   Forms, hotkeyhelper, conditionshelper;
+
 
 //http://stackoverflow.com/questions/95912/how-can-i-detect-if-my-process-is-running-uac-elevated-or-not
 {function ProcessIsElevated(Process: Cardinal): Boolean;
@@ -287,27 +303,45 @@ end;}
 // This procedure assumes WinXP or superior only : suorce http://www.delphitricks.com/source-code/windows/get_exe_path_from_window_handle.html
 function GetProcessNameFromWnd(Wnd: HWND): string;
 
-  function RunningProcessesList(const List: TStrings; FullPath: Boolean): Boolean;
+  function RunningProcessesList(const List: TStrings;
+    FullPath: Boolean): Boolean;
 
     function ProcessFilename(PID: DWORD): string;
     var
       Handle: THandle;
     begin
       Result := '';
-      Handle := OpenProcess(PROCESS_QUERY_INFORMATION or PROCESS_VM_READ, False, PID);
+
+      Handle := OpenProcess(
+        PROCESS_QUERY_INFORMATION or PROCESS_VM_READ,
+        False,
+        PID
+      );
+
       if Handle <> 0 then
       try
         SetLength(Result, MAX_PATH);
+
         if FullPath then
         begin
-          if GetModuleFileNameEx(Handle, 0, PChar(Result), MAX_PATH) > 0 then
-            SetLength(Result, strlen(PChar(Result)))
+          if GetModuleFileNameEx(
+               Handle,
+               0,
+               PChar(Result),
+               MAX_PATH
+             ) > 0 then
+            SetLength(Result, StrLen(PChar(Result)))
           else
             Result := '';
         end
         else
         begin
-          if GetModuleBaseName(Handle, 0, PChar(Result), MAX_PATH) > 0 then
+          if GetModuleBaseName(
+               Handle,
+               0,
+               PChar(Result),
+               MAX_PATH
+             ) > 0 then
             SetLength(Result, StrLen(PChar(Result)))
           else
             Result := '';
@@ -325,43 +359,55 @@ function GetProcessNameFromWnd(Wnd: HWND): string;
   begin
     SnapProcHandle := CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     Result := (SnapProcHandle <> INVALID_HANDLE_VALUE);
+
     if Result then
     try
       ProcEntry.dwSize := SizeOf(ProcEntry);
+
       NextProc := Process32First(SnapProcHandle, ProcEntry);
+
       while NextProc do
       begin
         if ProcEntry.th32ProcessID = 0 then
+          Filename := 'System Idle Process'
+        else
         begin
-          Filename := 'System Idle Process';
-        end
-        else begin
           Filename := ProcessFilename(ProcEntry.th32ProcessID);
+
           if Filename = '' then
             Filename := ProcEntry.szExeFile;
         end;
-        List.AddObject(Filename, Pointer(ProcEntry.th32ProcessID));
+
+        List.AddObject(
+          Filename,
+          TObject(NativeUInt(ProcEntry.th32ProcessID))
+        );
+
         NextProc := Process32Next(SnapProcHandle, ProcEntry);
       end;
     finally
       CloseHandle(SnapProcHandle);
     end;
   end;
+
 var
   List: TStringList;
   PID: DWORD;
   I: Integer;
 begin
   Result := '';
+
   if IsWindow(Wnd) then
   begin
-    PID := INVALID_HANDLE_VALUE;
+    PID := 0;
     GetWindowThreadProcessId(Wnd, @PID);
+
     List := TStringList.Create;
     try
       if RunningProcessesList(List, True) then
       begin
-        I := List.IndexOfObject(Pointer(PID));
+        I := List.IndexOfObject(TObject(NativeUInt(PID)));
+
         if I > -1 then
           Result := List[I];
       end;
@@ -369,7 +415,6 @@ begin
       List.Free;
     end;
   end;
-
 end;
 
 (* IsWindows10 function supports official RTM and above only *)
@@ -814,6 +859,8 @@ var
   winver: RTL_OSVERSIONINFOEXW;
 begin
   Result := False;
+  FillChar(winver, SizeOf(winver), 0);
+  winver.dwOSVersionInfoSize := SizeOf(winver);
   if ((RtlGetVersion(winver) = 0) and (winver.dwMajorVersion>=10) and (winver.dwBuildNumber > 22000))  then
     Result := True;
 end;
@@ -880,12 +927,13 @@ function DetectFullScreen3D: Boolean;
 var
   DW: IDirectDraw7;
   HR: HRESULT;
+  InitHR: HRESULT;
 begin
   Result := False;
 
-  HR := coinitialize(nil);
-  if Succeeded(HR) then
-  begin
+  InitHR := CoInitialize(nil);
+  if Succeeded(InitHR) then
+  try
     HR := DirectDrawCreateEx(PGUID(DDCREATE_EMULATIONONLY), DW, IDirectDraw7, nil);
     if HR = DD_OK then
     begin
@@ -893,9 +941,11 @@ begin
       if HR = DDERR_EXCLUSIVEMODEALREADYSET then
         Result := True;
     end;
+    DW := nil;
+  finally
+    if InitHR = S_OK then
+      CoUninitialize;
   end;
-
-  CoUninitialize;
 end;
 
 function DetectFullScreenApp: Boolean;
@@ -990,6 +1040,7 @@ end;
 procedure RunCommand(executable: string; params: string = ''; hidden: Boolean = False);
 var
   command: string;
+  nShow: Integer;
 begin
   command := trim(executable);
   if Pos('!', command) = 1 then // it is a hotkey, hopefully :P
@@ -1003,7 +1054,11 @@ begin
   end
   else
   begin
-     ShellExecute(0, 'OPEN', PChar(executable), PChar(params), '', Integer(hidden))
+     if hidden then
+       nShow := SW_HIDE
+     else
+       nShow := SW_SHOWNORMAL;
+     ShellExecute(0, 'OPEN', PChar(executable), PChar(params), '', nShow)
   end;
 end;
 
@@ -1102,6 +1157,39 @@ begin
   if SHGetFolderPath(0, CSIDL_WINDOWS, 0, SHGFP_TYPE_CURRENT, WindowsPath) <> S_OK then
     raise Exception.Create('Unable to locate Windows directory.');
   Result := WindowsPath;
+end;
+
+procedure SetProcessPriority(PriorityLevel: Integer);
+begin
+  if not SetPriorityClass(GetCurrentProcess, PriorityLevel) then
+    RaiseLastOSError;
+end;
+
+procedure ApplyUserSelectedPriority(UserChoice: Integer);
+begin
+  case UserChoice of
+    0: SetProcessPriority(NORMAL_PRIORITY_CLASS); // Default
+    1: SetProcessPriority(ABOVE_NORMAL_PRIORITY_CLASS); // Slight boost - a mild boost above default, but safely below HIGH_PRIORITY_CLASS
+    2: SetProcessPriority(HIGH_PRIORITY_CLASS); // High boost - appropriate for time-sensitive tasks, but should be used with extreme care
+    3: SetProcessPriority(REALTIME_PRIORITY_CLASS); // Dangerous! this grants
+    //the process the highest possible scheduling priority, which can starve critical
+    // system threads like those handling disk I/O or mouse input
+    4: SetProcessPriority(BELOW_NORMAL_PRIORITY_CLASS); // Not recommended for input-sensitive tools, moderate responsiveness, very low system impact
+    5: SetProcessPriority(IDLE_PRIORITY_CLASS); // lowest of them all, only runs when nothing else wants CPU, almost none system impact
+  else
+    SetProcessPriority(NORMAL_PRIORITY_CLASS);
+  end;
+end;
+
+function GetWindowIcon(AHandle: HWND): HICON;
+begin
+  // The best method is to ask the window for its icon directly.
+  // Prioritize big icon for better quality
+  Result := SendMessage(AHandle, WM_GETICON, ICON_BIG, 0);
+  if Result = 0 then
+    Result := SendMessage(AHandle, WM_GETICON, ICON_SMALL, 0);
+  if Result = 0 then
+    Result := GetClassLongPtr(AHandle, GCL_HICON);
 end;
 
 end.

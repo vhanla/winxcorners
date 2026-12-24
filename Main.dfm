@@ -14,18 +14,9 @@ object frmMain: TfrmMain
   Font.Height = -7
   Font.Name = 'Tahoma'
   Font.Style = []
-  OldCreateOrder = True
   OnCreate = FormCreate
   OnDestroy = FormDestroy
-  PixelsPerInch = 96
   TextHeight = 8
-  object tmrHotSpot: TTimer
-    Enabled = False
-    Interval = 250
-    OnTimer = tmrHotSpotTimer
-    Left = 24
-    Top = 24
-  end
   object PopupMenu1: TPopupMenu
     Left = 96
     Top = 24
@@ -43,6 +34,15 @@ object frmMain: TfrmMain
     end
     object N1: TMenuItem
       Caption = '-'
+    end
+    object DesktopClick1: TMenuItem
+      Caption = 'Peek Desktop on click'
+      OnClick = DesktopClick1Click
+    end
+    object mniEnabled: TMenuItem
+      Caption = 'Enabled'
+      Checked = True
+      OnClick = mniEnabledClick
     end
     object tmFullScreen: TMenuItem
       Caption = 'Do Nothing on Full Screen '

@@ -5,7 +5,7 @@ interface
 uses
   Windows, Messages, SysUtils, Variants, Classes, Graphics,
   Controls, Forms, Dialogs, StdCtrls, Spin,
-  ExtCtrls, ShellApi, IniFiles, ComCtrls, Buttons, Menus, rkSmartTabs, XCheckbox,
+  ExtCtrls, ShellApi, ComCtrls, Buttons, Menus, XCheckbox,
   Tabs, attabs;
 
 const
@@ -97,13 +97,14 @@ implementation
 
 {$R *.dfm}
 
-uses frmSettings, main, functions, conditionshelper;
+uses frmSettings, main, functions, conditionshelper, settingsHelper;
 
   function SetWindowTheme(hwnd: HWND; pszSubAppName: LPCWSTR; pszSubIdList: LPCWSTR): HRESULT; stdcall;
     external 'uxtheme.dll';
 
 procedure TfrmAdvSettings.ATTabs1TabClick(Sender: TObject);
 begin
+  if (ATTabs1.TabIndex < 0) or (ATTabs1.TabIndex > 3) then Exit;
   FCurTab := ATTabs1.TabIndex;
 //  caption := inttostr(curTab);
   edCommand.Text := tmpcmdcli[FCurTab];
@@ -326,48 +327,51 @@ end;
 
 procedure TfrmAdvSettings.ReadAdvancedIni;
 var
-  ini: TIniFile;
+  aTab: TCollectionItem;
+  NewCaption: string;
+  I: Integer;
 begin
-  ini := TIniFile.Create(ExtractFilePath(ParamStr(0))+'settings.ini');
+  if Assigned(Settings) then
   try
-    chkDelayGlobal.Checked := ini.ReadBool('Advanced','GlobalDelay',False);
-    cbValDelayGlobal.ItemIndex := ini.ReadInteger('Advanced','GlobalDelayVal', 3);
+    chkDelayGlobal.Checked := Settings.GlobalDelay;
+    cbValDelayGlobal.ItemIndex := Settings.GlobalDelayVal;
 
-    chkDelayTopLeft.Checked := ini.ReadBool('Advanced','TopLeftDelay', False);
-    cbValDelayTopLeft.ItemIndex := ini.ReadInteger('Advanced','TopLeftVal', 3);
-    chkDelayTopRight.Checked := ini.ReadBool('Advanced','TopRightDelay', False);
-    cbValDelayTopRight.ItemIndex := ini.ReadInteger('Advanced','TopRightDelayVal', 3);
-    chkDelayBotLeft.Checked := ini.ReadBool('Advanced','BotLeftDelay', False);
-    cbValDelayBotLeft.ItemIndex := ini.ReadInteger('Advanced','BotLeftDelayVal', 3);
-    chkDelayBotRight.Checked := ini.ReadBool('Advanced','BotRightDelay', False);
-    cbValDelayBotRight.ItemIndex := ini.ReadInteger('Advanced','BotRightDelayVal', 3);
+    chkDelayTopLeft.Checked := Settings.TopLeftDelay;
+    cbValDelayTopLeft.ItemIndex := Settings.TopLeftVal;
+    chkDelayTopRight.Checked := Settings.TopRightDelay;
+    cbValDelayTopRight.ItemIndex := Settings.TopRightVal;
+    chkDelayBotLeft.Checked := Settings.BotLeftDelay;
+    cbValDelayBotLeft.ItemIndex := Settings.BotLeftVal;
+    chkDelayBotRight.Checked := Settings.BotRightDelay;
+    cbValDelayBotRight.ItemIndex := Settings.BotRightVal;
 
     ToggleEachCornersDelay(not chkDelayGlobal.Checked);
 
-    chkShowCount.Checked := ini.ReadBool('Advanced', 'ShowCountDown', False);
+    chkShowCount.Checked := Settings.ShowCountDown;
 
-    chkCustom.Checked := ini.ReadBool('Advanced', 'CustomCommand', False);
-    frmTrayPopup.XPopupMenu.Items[6].Visible := chkCustom.Checked;
-    frmTrayPopup.XPopupMenu.Items[7].Visible := chkCustom.Checked;
-    frmTrayPopup.XPopupMenu.Items[8].Visible := chkCustom.Checked;
-    frmTrayPopup.XPopupMenu.Items[9].Visible := chkCustom.Checked;
+    chkCustom.Checked := Settings.CustomCommandsEnabled;
+//    frmTrayPopup.XPopupMenu.Items[6].Visible := chkCustom.Checked;
+//    frmTrayPopup.XPopupMenu.Items[7].Visible := chkCustom.Checked;
+//    frmTrayPopup.XPopupMenu.Items[8].Visible := chkCustom.Checked;
+//    frmTrayPopup.XPopupMenu.Items[9].Visible := chkCustom.Checked;
     frmTrayPopup.UpdateXCombos;
 
-    cmdcli[0] := ini.ReadString('Advanced', 'CustomCommandline', '');
-    cmdarg[0] := ini.ReadString('Advanced', 'CustomCommandparms', '');
-    cmdhid[0] := ini.ReadBool('Advanced', 'CustomCommandHidden', False);
-
-    cmdcli[1] := ini.ReadString('Advanced', 'CustomCommandline2', '');
-    cmdarg[1] := ini.ReadString('Advanced', 'CustomCommandparms2', '');
-    cmdhid[1] := ini.ReadBool('Advanced', 'CustomCommandHidden2', False);
-
-    cmdcli[2] := ini.ReadString('Advanced', 'CustomCommandline3', '');
-    cmdarg[2] := ini.ReadString('Advanced', 'CustomCommandparms3', '');
-    cmdhid[2] := ini.ReadBool('Advanced', 'CustomCommandHidden3', False);
-
-    cmdcli[3] := ini.ReadString('Advanced', 'CustomCommandline4', '');
-    cmdarg[3] := ini.ReadString('Advanced', 'CustomCommandparms4', '');
-    cmdhid[3] := ini.ReadBool('Advanced', 'CustomCommandHidden4', False);
+    if Settings.CustomCommands.Count > 0 then
+    begin
+      ATTabs1.Tabs.BeginUpdate;
+      try
+        ATTabs1.Tabs.Clear;
+        // Let's just create them with tagged Index
+        for I := 0 to Settings.CustomCommands.Count - 1 do
+        begin
+          if I > 3 then Break;
+          NewCaption := 'Command ' + IntToStr(I);
+          ATTabs1.AddTab(-1, NewCaption);
+        end;
+      finally
+        ATTabs1.Tabs.EndUpdate;
+      end;
+    end;
 
     // clone values
     cmd2temp;
@@ -376,75 +380,71 @@ begin
     edParams.Text := cmdarg[FCurTab];
     chkHidden.Checked := cmdhid[FCurTab];
 
-    chkFullScreen.Checked := ini.ReadBool('Advanced', 'IgnoreFullScreen', True);
+    chkFullScreen.Checked := Settings.IgnoreFullScreen;
     frmMain.tmFullScreen.Checked := chkFullScreen.Checked;
   finally
-    ini.Free;
+
   end;
 end;
 
 procedure TfrmAdvSettings.rkSmartTabs1TabChange(Sender: TObject);
-var
-  curTab: Integer;
 begin
-  //
-//  curTab := rkSmartTabs1.ActiveTab;
-  caption := inttostr(curTab);
-  edCommand.Text := tmpcmdcli[curTab];
-  edParams.Text := tmpcmdarg[curTab];
-  chkHidden.Checked := tmpcmdhid[curTab];
+  if (FCurTab < 0) or (FCurTab > 3) then Exit;
+  caption := inttostr(FCurTab);
+  edCommand.Text := tmpcmdcli[FCurTab];
+  edParams.Text := tmpcmdarg[FCurTab];
+  chkHidden.Checked := tmpcmdhid[FCurTab];
 end;
 
 procedure TfrmAdvSettings.SaveAdvancedIni;
 var
-  ini: TIniFile;
+  I: Integer;
 begin
-  ini := TIniFile.Create(ExtractFilePath(ParamStr(0))+'settings.ini');
+  if Assigned(Settings) then
   try
-    ini.WriteBool('Advanced','GlobalDelay',chkDelayGlobal.Checked);
-    ini.WriteInteger('Advanced','GlobalDelayVal', cbValDelayGlobal.ItemIndex);
+    Settings.GlobalDelay := chkDelayGlobal.Checked;
+    Settings.GlobalDelayVal := cbValDelayGlobal.ItemIndex;
 
-    ini.WriteBool('Advanced','TopLeftDelay',chkDelayTopLeft.Checked);
-    ini.WriteInteger('Advanced','TopLeftVal', cbValDelayTopLeft.ItemIndex);
-    ini.WriteBool('Advanced','TopRightDelay',chkDelayTopRight.Checked);
-    ini.WriteInteger('Advanced','TopRightDelayVal', cbValDelayTopRight.ItemIndex);
-    ini.WriteBool('Advanced','BotLeftDelay',chkDelayBotLeft.Checked);
-    ini.WriteInteger('Advanced','BotLeftDelayVal', cbValDelayBotLeft.ItemIndex);
-    ini.WriteBool('Advanced','BotRightDelay',chkDelayBotRight.Checked);
-    ini.WriteInteger('Advanced','BotRightDelayVal', cbValDelayBotRight.ItemIndex);
+    Settings.TopLeftDelay := chkDelayTopLeft.Checked;
+    Settings.TopLeftVal := cbValDelayTopLeft.ItemIndex;
+    Settings.TopRightDelay := chkDelayTopRight.Checked;
+    Settings.TopRightVal := cbValDelayTopRight.ItemIndex;
+    Settings.BotLeftDelay := chkDelayBotLeft.Checked;
+    Settings.BotLeftVal := cbValDelayBotLeft.ItemIndex;
+    Settings.BotRightDelay := chkDelayBotRight.Checked;
+    Settings.BotRightVal := cbValDelayBotRight.ItemIndex;
 
-    ini.WriteBool('Advanced', 'ShowCountDown', chkShowCount.Checked);
+    Settings.ShowCountDown := chkShowCount.Checked;
 
-    ini.WriteBool('Advanced', 'CustomCommand', chkCustom.Checked);
-    frmTrayPopup.XPopupMenu.Items[6].Visible := chkCustom.Checked;
-    frmTrayPopup.XPopupMenu.Items[7].Visible := chkCustom.Checked;
-    frmTrayPopup.XPopupMenu.Items[8].Visible := chkCustom.Checked;
-    frmTrayPopup.XPopupMenu.Items[9].Visible := chkCustom.Checked;
+    Settings.CustomCommandsEnabled := chkCustom.Checked;
+    for I := 6 to 9 do
+      if I < frmTrayPopup.XPopupMenu.Items.Count then
+        frmTrayPopup.XPopupMenu.Items[I].Visible := chkCustom.Checked;
     frmTrayPopup.UpdateXCombos;
 
     temp2cmd; // accept all the changes to commands
 
-    ini.WriteString('Advanced', 'CustomCommandline', cmdcli[0]);
-    ini.WriteString('Advanced', 'CustomCommandparms', cmdarg[0]);
-    ini.WriteBool('Advanced', 'CustomCommandHidden', cmdhid[0]);
+//    ini.WriteString('Advanced', 'CustomCommandline', cmdcli[0]);
+//    ini.WriteString('Advanced', 'CustomCommandparms', cmdarg[0]);
+//    ini.WriteBool('Advanced', 'CustomCommandHidden', cmdhid[0]);
+//
+//    ini.WriteString('Advanced', 'CustomCommandline2', cmdcli[1]);
+//    ini.WriteString('Advanced', 'CustomCommandparms2', cmdarg[1]);
+//    ini.WriteBool('Advanced', 'CustomCommandHidden2', cmdhid[1]);
+//
+//    ini.WriteString('Advanced', 'CustomCommandline3', cmdcli[2]);
+//    ini.WriteString('Advanced', 'CustomCommandparms3', cmdarg[2]);
+//    ini.WriteBool('Advanced', 'CustomCommandHidden3', cmdhid[2]);
+//
+//    ini.WriteString('Advanced', 'CustomCommandline4', cmdcli[3]);
+//    ini.WriteString('Advanced', 'CustomCommandparms4', cmdarg[3]);
+//    ini.WriteBool('Advanced', 'CustomCommandHidden4', cmdhid[3]);
 
-    ini.WriteString('Advanced', 'CustomCommandline2', cmdcli[1]);
-    ini.WriteString('Advanced', 'CustomCommandparms2', cmdarg[1]);
-    ini.WriteBool('Advanced', 'CustomCommandHidden2', cmdhid[1]);
 
-    ini.WriteString('Advanced', 'CustomCommandline3', cmdcli[2]);
-    ini.WriteString('Advanced', 'CustomCommandparms3', cmdarg[2]);
-    ini.WriteBool('Advanced', 'CustomCommandHidden3', cmdhid[2]);
-
-    ini.WriteString('Advanced', 'CustomCommandline4', cmdcli[3]);
-    ini.WriteString('Advanced', 'CustomCommandparms4', cmdarg[3]);
-    ini.WriteBool('Advanced', 'CustomCommandHidden4', cmdhid[3]);
-
-
-    ini.WriteBool('Advanced', 'IgnoreFullScreen', chkFullScreen.Checked);
+    Settings.IgnoreFullScreen := chkFullScreen.Checked;
     frmMain.tmFullScreen.Checked := chkFullScreen.Checked;
   finally
-    ini.Free;
+    SaveSettings(Settings);
   end;
 end;
 

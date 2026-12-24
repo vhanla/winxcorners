@@ -2,8 +2,8 @@ object frmTrayPopup: TfrmTrayPopup
   Left = 0
   Top = 0
   Caption = 'frmTrayPopup'
-  ClientHeight = 232
-  ClientWidth = 404
+  ClientHeight = 271
+  ClientWidth = 489
   Color = 16744448
   Font.Charset = ANSI_CHARSET
   Font.Color = clWindowText
@@ -11,18 +11,20 @@ object frmTrayPopup: TfrmTrayPopup
   Font.Name = 'Segoe UI'
   Font.Style = []
   FormStyle = fsStayOnTop
-  OldCreateOrder = False
   OnClick = FormClick
   OnClose = FormClose
+  OnCloseQuery = FormCloseQuery
   OnCreate = FormCreate
   OnDestroy = FormDestroy
   OnPaint = FormPaint
   OnShow = FormShow
-  PixelsPerInch = 96
+  DesignSize = (
+    489
+    271)
   TextHeight = 21
   object imgScreenShape: TImage
-    Left = 143
-    Top = 45
+    Left = 195
+    Top = 93
     Width = 96
     Height = 96
     Margins.Left = 2
@@ -32,8 +34,8 @@ object frmTrayPopup: TfrmTrayPopup
     OnClick = FormClick
   end
   object Label1: TLabel
-    Left = 168
-    Top = 45
+    Left = 232
+    Top = 93
     Width = 23
     Height = 87
     Margins.Left = 2
@@ -49,30 +51,119 @@ object frmTrayPopup: TfrmTrayPopup
     ParentFont = False
     OnClick = FormClick
   end
-  object Timer1: TTimer
-    Interval = 3
-    OnTimer = Timer1Timer
-    Left = 208
-    Top = 184
+  object XCombobox1: TXCombobox
+    Left = 16
+    Top = 16
+    Width = 189
+    Height = 39
+    Caption = 'XCombobox1'
+    Color = clOlive
+    DisabledColor = clBlack
+    PressedColor = 6710886
+    Checked = False
+    Font.Charset = DEFAULT_CHARSET
+    Font.Color = clWhite
+    Font.Height = -23
+    Font.Name = 'Segoe UI'
+    Font.Style = []
+    ShortcutSpacing = 0
   end
-  object Timer2: TTimer
+  object XCombobox2: TXCombobox
+    Left = 284
+    Top = 16
+    Width = 189
+    Height = 39
+    Caption = 'XCombobox1'
+    Color = clOlive
+    DisabledColor = clBlack
+    PressedColor = 6710886
+    Checked = False
+    Font.Charset = DEFAULT_CHARSET
+    Font.Color = clWhite
+    Font.Height = -23
+    Font.Name = 'Segoe UI'
+    Font.Style = []
+    ShortcutSpacing = 0
+    Anchors = [akTop, akRight]
+  end
+  object XCombobox3: TXCombobox
+    Left = 16
+    Top = 213
+    Width = 189
+    Height = 39
+    Caption = 'XCombobox1'
+    Color = clOlive
+    DisabledColor = clBlack
+    PressedColor = 6710886
+    Checked = False
+    Font.Charset = DEFAULT_CHARSET
+    Font.Color = clWhite
+    Font.Height = -23
+    Font.Name = 'Segoe UI'
+    Font.Style = []
+    ShortcutSpacing = 0
+    Anchors = [akLeft, akBottom]
+  end
+  object XCombobox4: TXCombobox
+    Left = 284
+    Top = 213
+    Width = 189
+    Height = 39
+    Caption = 'XCombobox1'
+    Color = clOlive
+    DisabledColor = clBlack
+    PressedColor = 6710886
+    Checked = False
+    Font.Charset = DEFAULT_CHARSET
+    Font.Color = clWhite
+    Font.Height = -23
+    Font.Name = 'Segoe UI'
+    Font.Style = []
+    ShortcutSpacing = 0
+    Anchors = [akRight, akBottom]
+  end
+  object tmrFormFocus: TTimer
     Enabled = False
     Interval = 100
-    OnTimer = Timer2Timer
+    OnTimer = tmrFormFocusTimer
     Left = 200
     Top = 120
   end
-  object Timer3: TTimer
+  object tmrAnimate: TTimer
     Enabled = False
-    OnTimer = Timer3Timer
-    Left = 136
-    Top = 144
+    Interval = 10
+    OnTimer = tmrAnimateTimer
+    Left = 280
+    Top = 80
   end
-  object tmFader: TTimer
-    Enabled = False
-    Interval = 20
-    OnTimer = tmFaderTimer
-    Left = 56
-    Top = 160
+  object popupAdvanced: TPopupMenu
+    OnPopup = popupAdvancedPopup
+    Left = 80
+    Top = 128
+    object mniMonitors: TMenuItem
+      Caption = 'Monitor'
+    end
+    object mniDisabled: TMenuItem
+      Caption = 'Disabled'
+    end
+    object mniN1: TMenuItem
+      Caption = '-'
+    end
+    object mniCtrlKey: TMenuItem
+      Caption = 'Ctrl'
+      OnClick = mniCtrlKeyClick
+    end
+    object mniShiftKey: TMenuItem
+      Caption = 'Shift'
+      OnClick = mniShiftKeyClick
+    end
+    object mniAltKey: TMenuItem
+      Caption = 'Alt'
+      OnClick = mniAltKeyClick
+    end
+    object mniWinKey: TMenuItem
+      Caption = 'Win'
+      OnClick = mniWinKeyClick
+    end
   end
 end

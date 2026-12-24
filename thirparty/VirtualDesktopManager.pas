@@ -18,7 +18,11 @@ uses
   Classes,  // used for: TList
   SysUtils, // used for: FreeAndNil()
   ActiveX,  // used for: CoInitialize(), CoUninitialize, Succeeded(), Failed(), IsEqualGUID()
-  ComObj,   // used for: GUIDToString()
+  {$IFDEF VER370}
+  Win.ComObj,   // used for: GUIDToString()
+  {$ELSE}
+  ComObj,
+  {$ENDIF}
   { VirtualDesktopAPI }
   VirtualDesktopAPI;
 //  Winapi.Winrt {HSTRING};
@@ -341,6 +345,7 @@ type
 var
   DesktopManager: TVirtualDesktopManager;
   DesktopManagerW11: TVirtualDesktopManagerW11;
+  ComInitializedByUnit: Boolean;
 
 implementation
 
@@ -1734,7 +1739,7 @@ begin
 end;
 
 initialization
-  CoInitialize(nil);
+  ComInitializedByUnit := (CoInitialize(nil) = S_OK);
   if IsW11 then
     DesktopManagerW11 := TVirtualDesktopManagerW11.Create
   else
@@ -1746,7 +1751,8 @@ finalization
   else
     DesktopManager.Free;
 
-  CoUninitialize;
+  if ComInitializedByUnit then
+    CoUninitialize;
 
 end.
 

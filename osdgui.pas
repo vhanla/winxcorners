@@ -9,7 +9,6 @@ uses
 type
   TfrmOSD = class(TForm)
     procedure FormCreate(Sender: TObject);
-    procedure FormActivate(Sender: TObject);
     procedure FormShow(Sender: TObject);
   private
     { Private declarations }
@@ -148,49 +147,12 @@ begin
   end;
 end;
 
-procedure TfrmOSD.FormActivate(Sender: TObject);
-begin
-//  SetWindowLong(Handle, GWL_EXSTYLE, GetWindowLong(Handle, GWL_EXSTYLE) or WS_EX_TOOLWINDOW and not WS_EX_APPWINDOW);
-end;
-
-{procedure PremultiplyBitmap(Bitmap: TBitmap);
-var
-  Row, Col: integer;
-  p: PRGBQuad;
-  PreMult: array[byte, byte] of byte;
-begin
-  // precalculate all possible values of a*b
-  for Row := 0 to 255 do
-    for Col := Row to 255 do
-    begin
-      PreMult[Row, Col] := Row*Col div 255;
-      if (Row <> Col) then
-        PreMult[Col, Row] := PreMult[Row, Col]; // a*b = b*a
-    end;
-
-  for Row := 0 to Bitmap.Height-1 do
-  begin
-    Col := Bitmap.Width;
-    p := Bitmap.ScanLine[Row];
-    while (Col > 0) do
-    begin
-      p.rgbBlue := PreMult[p.rgbReserved, p.rgbBlue];
-      p.rgbGreen := PreMult[p.rgbReserved, p.rgbGreen];
-      p.rgbRed := PreMult[p.rgbReserved, p.rgbRed];
-      inc(p);
-      dec(Col);
-    end;
-  end;
-end;
- }
-
 procedure TfrmOSD.FormCreate(Sender: TObject);
 const
   DWMWA_EXCLUDED_FROM_PEEK          = 12; // [set] LivePreview exclusion information
 var
   renderPolicy: DWMWINDOWATTRIBUTE; //integer;//DWMWINDOWATTRIBUTE;
 begin
-  frmMain.tmrHotSpot.Enabled := True;
   BorderStyle := bsNone;
   FormStyle := fsStayOnTop;
   Font.Size := 18;
@@ -200,8 +162,6 @@ begin
 
   DwmSetWindowAttribute(Handle, DWMWA_EXCLUDED_FROM_PEEK or DWMWA_FLIP3D_POLICY, @renderpolicy, SizeOf(Integer));
   SetWindowLong(Handle, GWL_EXSTYLE, GetWindowLong(Handle, GWL_EXSTYLE) Or WS_EX_LAYERED or WS_EX_TRANSPARENT or WS_EX_TOOLWINDOW{ and not WS_EX_APPWINDOW});
-  //SetLayeredWindowAttributes(Handle,0,255, LWA_ALPHA);
-  //SetWindowPos(Handle,HWND_TOPMOST,Left,Top,Width, Height,SWP_NOMOVE or SWP_NOACTIVATE or SWP_NOSIZE);
 
   DrawBubble();
 end;

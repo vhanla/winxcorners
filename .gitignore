@@ -74,3 +74,35 @@ thirdparty
 prevcode
 WinXHelper
 *.ini
+dcu
+
+# Backups y basura local (no versionar)
+* copia*
+* Backup*
+*___disabled*
+*.zip
+*.bdsproj_
+*.dproj_
+*.2007
+*.2007_
+copiabarata*
+fecha.ps1
+WinXMouseHook.*
+dcu/
+__history/
+__recovery/
+*.otares
+*buggy*
+settings.json
+
+# Archivos de instrucciones/contexto para agentes de IA (no versionar)
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+.cursorrules
+.windsurfrules
+.github/copilot-instructions.md
+PLAN.md
+TODO.md
+.claude/
+.cursor/

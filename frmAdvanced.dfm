@@ -3,26 +3,24 @@ object frmAdvSettings: TfrmAdvSettings
   Top = 0
   AlphaBlend = True
   Caption = 'WinXCorners - Advanced Options'
-  ClientHeight = 427
-  ClientWidth = 438
+  ClientHeight = 456
+  ClientWidth = 467
   Color = 2960685
   Font.Charset = DEFAULT_CHARSET
   Font.Color = clWhite
   Font.Height = -11
   Font.Name = 'Tahoma'
   Font.Style = []
-  OldCreateOrder = False
   OnCreate = FormCreate
   OnDestroy = FormDestroy
   OnShow = FormShow
   DesignSize = (
-    438
-    427)
-  PixelsPerInch = 96
+    467
+    456)
   TextHeight = 13
   object Label4: TLabel
     Left = 16
-    Top = 398
+    Top = 427
     Width = 91
     Height = 15
     Cursor = crHandPoint
@@ -39,10 +37,11 @@ object frmAdvSettings: TfrmAdvSettings
     Font.Style = []
     ParentFont = False
     OnClick = Label4Click
+    ExplicitTop = 398
   end
   object Label5: TLabel
     Left = 147
-    Top = 398
+    Top = 427
     Width = 96
     Height = 15
     Cursor = crHandPoint
@@ -61,6 +60,7 @@ object frmAdvSettings: TfrmAdvSettings
     ParentColor = False
     ParentFont = False
     OnClick = Label5Click
+    ExplicitTop = 398
   end
   object Label2: TLabel
     Left = 307
@@ -82,8 +82,8 @@ object frmAdvSettings: TfrmAdvSettings
     ParentFont = False
   end
   object btnCancel: TButton
-    Left = 351
-    Top = 394
+    Left = 376
+    Top = 423
     Width = 75
     Height = 25
     Anchors = [akRight, akBottom]
@@ -92,8 +92,8 @@ object frmAdvSettings: TfrmAdvSettings
     OnClick = btnCancelClick
   end
   object btnOK: TButton
-    Left = 270
-    Top = 394
+    Left = 295
+    Top = 423
     Width = 75
     Height = 25
     Anchors = [akRight, akBottom]
@@ -104,41 +104,44 @@ object frmAdvSettings: TfrmAdvSettings
   object ATTabs1: TATTabs
     AlignWithMargins = True
     Left = 8
-    Top = 191
-    Width = 422
+    Top = 220
+    Width = 451
     Height = 35
     Margins.Left = 8
     Margins.Right = 8
     Margins.Bottom = 0
     Align = alBottom
-    Tabs = <
-      item
-        TabCaption = 'Command 1'
-        TabHideXButton = True
-      end
-      item
-        TabCaption = 'Command 2'
-        TabHideXButton = True
-      end
-      item
-        TabCaption = 'Command 3'
-        TabHideXButton = True
-      end
-      item
-        TabCaption = 'Command 4'
-        TabHideXButton = True
-      end>
+    Tabs = <>
     DoubleBuffered = True
     ColorBg = 2960685
     ColorBorderPassive = 6579300
     ColorTabPassive = 2960685
     ColorActiveMark = 16744448
     OptButtonLayout = '<>,v'
+    OptButtonSize = 20
+    OptTabHeight = 30
+    OptTabWidthNormal = 163
+    OptTabWidthMinimal = 50
+    OptTabWidthMaximal = 375
+    OptTabWidthMinimalHidesX = 69
+    OptSpaceBetweenLines = 5
+    OptSpaceInitial = 6
+    OptSpaceBeforeText = 8
+    OptSpacer = 5
+    OptSpacer2 = 13
+    OptSpaceXRight = 13
+    OptSpaceXInner = 4
+    OptSpaceXSize = 15
+    OptColoredBandSize = 5
+    OptActiveMarkSize = 5
+    OptArrowSize = 5
+    OptScrollMarkSizeX = 25
+    OptScrollMarkSizeY = 4
+    OptDropMarkSize = 8
     OptShowAngleTangent = 2.599999904632568000
     OptShowFlat = True
     OptShowFlatSepar = False
     OptShowXButtons = atbxShowNone
-    OptShowPlusTab = False
     OptShowModifiedText = '*'
     OptMouseDragOutEnabled = False
     OptHintForX = 'Close tab'
@@ -157,7 +160,7 @@ object frmAdvSettings: TfrmAdvSettings
     AlignWithMargins = True
     Left = 8
     Top = 8
-    Width = 422
+    Width = 451
     Height = 145
     Margins.Left = 8
     Margins.Top = 8
@@ -176,7 +179,7 @@ object frmAdvSettings: TfrmAdvSettings
       Top = 71
       Width = 44
       Height = 20
-      Caption = 'Top Bottom Delay'
+      Caption = 'Bottom Left Delay'
       Color = 16744448
       DisabledColor = 5592405
       PressedColor = 6710886
@@ -190,13 +193,14 @@ object frmAdvSettings: TfrmAdvSettings
       ParentColor = True
       Labeled = True
       LabelPosition = lpRight
+      LabelWidth = 95
     end
     object chkDelayBotRight: TXCheckbox
       Left = 213
       Top = 71
       Width = 44
       Height = 20
-      Caption = 'Top Bottom delay'
+      Caption = 'Bottom Right delay'
       Color = 16744448
       DisabledColor = 5592405
       PressedColor = 6710886
@@ -210,10 +214,11 @@ object frmAdvSettings: TfrmAdvSettings
       ParentColor = True
       Labeled = True
       LabelPosition = lpRight
+      LabelWidth = 102
     end
     object chkDelayGlobal: TXCheckbox
       Left = 16
-      Top = 5
+      Top = 11
       Width = 44
       Height = 20
       Caption = 'Set a global delay in seconds:'
@@ -230,6 +235,7 @@ object frmAdvSettings: TfrmAdvSettings
       ParentColor = True
       Labeled = True
       LabelPosition = lpRight
+      LabelWidth = 154
     end
     object chkDelayTopLeft: TXCheckbox
       Left = 24
@@ -250,6 +256,7 @@ object frmAdvSettings: TfrmAdvSettings
       ParentColor = True
       Labeled = True
       LabelPosition = lpRight
+      LabelWidth = 74
     end
     object chkDelayTopRight: TXCheckbox
       Left = 213
@@ -270,6 +277,7 @@ object frmAdvSettings: TfrmAdvSettings
       ParentColor = True
       Labeled = True
       LabelPosition = lpRight
+      LabelWidth = 81
     end
     object chkFullScreen: TXCheckbox
       Left = 163
@@ -290,6 +298,7 @@ object frmAdvSettings: TfrmAdvSettings
       ParentColor = True
       Labeled = True
       LabelPosition = lpRight
+      LabelWidth = 137
     end
     object chkShowCount: TXCheckbox
       Left = 16
@@ -309,6 +318,7 @@ object frmAdvSettings: TfrmAdvSettings
       ParentColor = True
       Labeled = True
       LabelPosition = lpRight
+      LabelWidth = 95
     end
     object cbValDelayGlobal: TComboBox
       Left = 240
@@ -317,7 +327,6 @@ object frmAdvSettings: TfrmAdvSettings
       Height = 21
       Style = csDropDownList
       Color = clNone
-      ItemHeight = 13
       TabOrder = 0
       Items.Strings = (
         '0.25'
@@ -334,7 +343,6 @@ object frmAdvSettings: TfrmAdvSettings
       Height = 21
       Style = csDropDownList
       Color = clNone
-      ItemHeight = 13
       TabOrder = 1
       Items.Strings = (
         '0.25'
@@ -351,7 +359,6 @@ object frmAdvSettings: TfrmAdvSettings
       Height = 21
       Style = csDropDownList
       Color = clNone
-      ItemHeight = 13
       TabOrder = 2
       Items.Strings = (
         '0.25'
@@ -368,7 +375,6 @@ object frmAdvSettings: TfrmAdvSettings
       Height = 21
       Style = csDropDownList
       Color = clNone
-      ItemHeight = 13
       TabOrder = 3
       Items.Strings = (
         '0.25'
@@ -385,7 +391,6 @@ object frmAdvSettings: TfrmAdvSettings
       Height = 21
       Style = csDropDownList
       Color = clNone
-      ItemHeight = 13
       TabOrder = 4
       Items.Strings = (
         '0.25'
@@ -399,8 +404,8 @@ object frmAdvSettings: TfrmAdvSettings
   object Panel2: TPanel
     AlignWithMargins = True
     Left = 8
-    Top = 226
-    Width = 422
+    Top = 255
+    Width = 451
     Height = 153
     Margins.Left = 8
     Margins.Top = 0
@@ -432,6 +437,7 @@ object frmAdvSettings: TfrmAdvSettings
       ParentColor = True
       Labeled = True
       LabelPosition = lpRight
+      LabelWidth = 145
     end
     object chkHidden: TXCheckbox
       Left = 251
@@ -452,6 +458,7 @@ object frmAdvSettings: TfrmAdvSettings
       ParentColor = True
       Labeled = True
       LabelPosition = lpRight
+      LabelWidth = 81
     end
     object Label1: TLabel
       Left = 16

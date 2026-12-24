@@ -1,0 +1,23 @@
+{
+	"Rules": 
+	[
+		{
+			"PresetName": "Zen Mode",
+			"ProcessName": "",
+			"ClassName": "",
+			"WidthPercent": 60,
+			"HeightPercent": 85,
+			"Anchor": 0,
+			"KeepAspectRatio": true
+		},
+		{
+			"PresetName": "Detailed Coding",
+			"ProcessName": "bds.exe",
+			"ClassName": "",
+			"WidthPercent": 100,
+			"HeightPercent": 100,
+			"Anchor": 5,
+			"KeepAspectRatio": false
+		}
+	]
+}

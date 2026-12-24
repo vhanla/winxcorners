@@ -1,0 +1,92 @@
+WinXCorners
+Author: Victor Alberto Gil <vhanla>
+A rewrite from scratch of Win7sé for Windows 10
+
+TODO:
+HiDPI support - Works 75%
+
+Features requested:
+- Detect Fullscreen applications
+- Blacklist applications
+- Win+Home (done)
+- Disable Sleep Mode
+- Windows Start
+- Disable Screen Saver
+- Hotkey from command
+- Minimize
+- Ctrl-Esc or Win+X
+- Virtual Desktop Screen switcher
+
+CHANGELOG:
+- 25-08-08
+  Fix popup menu in systray that remains visible if never clicked
+- 25-07-27 Refactoring in order to add plugin system
+- 24-12-02
+  Replaced Low Level mouse hooks with Raw Input, since it is not reliable and from Windows 7 onwards
+  low level WH_MOUSE_LL hooks might be detacched by the OS without notification
+  which was happening due to timeouts.
+- 24-12-01
+  Add function to get TaskView title name in order to detect its window with FindWindow
+- 24-11-28
+  Add logging window in order to log actions
+- 24-07-25
+  Add DLL (system wide) low level mouse hook (this might be optional otherwise it won't work on elevated windows)
+  Clean code/comments and refactor HotSpotAction repeated code
+- 24-06-30
+  Add settings helper with json support
+  Add improved workaround for activating on elevated process while being unelevated
+- 24-06-29
+  Add custom hotkey support (hotkeyhelper unit)
+  Add ctrl+alt+tab alternative to win+tab
+  !Add explorer CLSID special arguments for Task View and Show Desktop, but they're slow compared to hotkeys
+- 24-06-09
+  Add VirtualDesktop support for Windows 10 and 11
+  Add DarkMode support for Windows 10 and 11 (partial)
+- 19-06-06
+  Detect DarkMode/LightMode Windows 10 May Update 2019
+- 18-09-03
+  Detect Lock/Unlock to disable temporarily
+  Removed incomplete update checker to release memory usage from 8MB to 6MB
+  Reduced speed of hotspot timer from 100 to 250
+  Hacky workaround to avoid activating TopLeft hotscreen on LogonUI (Ctrl+Alt+Del)
+    checking GetForeground, which fails and returns 0 as well we make sure is zero
+    if not return on exception.
+
+- 17-06-02
+  Added feature, Win+Home to hide/show background windows
+   Suggested by Anthony Dodd at comments
+   Solution found at https://blogs.msdn.microsoft.com/oldnewthing/20170530-00/?p=96246
+   Raymond Chen says that restoring might not preserve z-order if one windows is not responding
+   Known limitation: some apps capture win+home and won't allow to trigger it
+  Added Multimonitor Support. I wanted to use generic collections, but it wasn't necessary :P
+  Fixed XCheckbox HiDpi rendering (see XCheckbox.pas changelog)
+
+- 16-08-08
+  Fixed incorrect delay timer, which wasn't reset after it triggers the selected hotaction
+- 16-08-07
+  Fixed showing animation while holding mouse button :P
+  A workaround using switch to this window to override UAC windows in foreground
+  //if GetForegroundWindow <> FindWindow('MultitaskingViewFrame','Vista Tareas') then
+  to avoid switching to the alt-tab window so it won't be called again due to lost focus
+
+- 16-08-05
+  Updated and modified trayicon to update it accordingly, i.e. if temporarily disabled, a grayed icon is set
+  Added main.pas to uses in frmsettings and created a public procedure (UpdateTrayIcon)
+
+  Fixed "bug" (feature :P ) that ignored mouse pressed before detecting hot corners events
+  Now it is disabled so if user is selecting a text and reaches a hot corner it won't trigger the event
+
+  Added CountDown animation (kinda)
+  Added advanced options for delaying response of hotcorners
+  Added execution of command line
+
+- 16-02-27
+  Fix systray dissapearance under Windows 10, it seems previous workaround doesn't match this
+  new windows version, well it was the message string, now set correctly to "TaskbarCreated"
+- 15-12-01
+  Added support to trigger default action of taskbar's button 'task views'
+- 15-11-02
+  DPI Aware support, since Delphi offers a bad support with custom components
+- 15-10-12
+  A complete rewrite in order to only use it on Windows 10
+

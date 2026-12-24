@@ -1,129 +1,29 @@
-{
-WinXCorners
-Author: Victor Alberto Gil <vhanla>
-A rewrite from scratch of Win7sé for Windows 10
-
-TODO:
-HiDPI support - Works 75%
-
-Hook DLL - Advantages, less CPU usage
-           Cons: doesn't trigger from privileged focused programs
-            current approach using WM_COPYDATA breaks on software delay like using rest
-              connection
-           Needs more tests and improvement, disabled for now.
-
-Features requested:
-- Detect Fullscreen applications
-- Blacklist applications
-- Win+Home (done)
-- Disable Sleep Mode
-- Windows Start
-- Disable Screen Saver
-- Hotkey from command
-- Minimize
-- Ctrl-Esc or Win+X
-- Virtual Desktop Screen switcher
-
-CHANGELOG:
-- 24-12-02
-  Replaced Low Level mouse hooks with Raw Input, since it is not reliable and from Windows 7 onwards
-  low level WH_MOUSE_LL hooks might be detacched by the OS without notification
-  which was happening due to timeouts.
-- 24-12-01
-  Add function to get TaskView title name in order to detect its window with FindWindow
-- 24-11-28
-  Add logging window in order to log actions
-- 24-07-25
-  Add DLL (system wide) low level mouse hook (this might be optional otherwise it won't work on elevated windows)
-  Clean code/comments and refactor HotSpotAction repeated code
-- 24-06-30
-  Add settings helper with json support
-  Add improved workaround for activating on elevated process while being unelevated
-- 24-06-29
-  Add custom hotkey support (hotkeyhelper unit)
-  Add ctrl+alt+tab alternative to win+tab
-  !Add explorer CLSID special arguments for Task View and Show Desktop, but they're slow compared to hotkeys
-- 24-06-09
-  Add VirtualDesktop support for Windows 10 and 11
-  Add DarkMode support for Windows 10 and 11 (partial)
-- 19-06-06
-  Detect DarkMode/LightMode Windows 10 May Update 2019
-- 18-09-03
-  Detect Lock/Unlock to disable temporarily
-  Removed incomplete update checker to release memory usage from 8MB to 6MB
-  Reduced speed of hotspot timer from 100 to 250
-  Hacky workaround to avoid activating TopLeft hotscreen on LogonUI (Ctrl+Alt+Del)
-    checking GetForeground, which fails and returns 0 as well we make sure is zero
-    if not return on exception.
-
-- 17-06-02
-  Added feature, Win+Home to hide/show background windows
-   Suggested by Anthony Dodd at comments
-   Solution found at https://blogs.msdn.microsoft.com/oldnewthing/20170530-00/?p=96246
-   Raymond Chen says that restoring might not preserve z-order if one windows is not responding
-   Known limitation: some apps capture win+home and won't allow to trigger it
-  Added Multimonitor Support. I wanted to use generic collections, but it wasn't necessary :P
-  Fixed XCheckbox HiDpi rendering (see XCheckbox.pas changelog)
-
-- 16-08-08
-  Fixed incorrect delay timer, which wasn't reset after it triggers the selected hotaction
-- 16-08-07
-  Fixed showing animation while holding mouse button :P
-  A workaround using switch to this window to override UAC windows in foreground
-  //if GetForegroundWindow <> FindWindow('MultitaskingViewFrame','Vista Tareas') then
-  to avoid switching to the alt-tab window so it won't be called again due to lost focus
-
-- 16-08-05
-  Updated and modified trayicon to update it accordingly, i.e. if temporarily disabled, a grayed icon is set
-  Added main.pas to uses in frmsettings and created a public procedure (UpdateTrayIcon)
-
-  Fixed "bug" (feature :P ) that ignored mouse pressed before detecting hot corners events
-  Now it is disabled so if user is selecting a text and reaches a hot corner it won't trigger the event
-
-  Added CountDown animation (kinda)
-  Added advanced options for delaying response of hotcorners
-  Added execution of command line
-
-- 16-02-27
-  Fix systray dissapearance under Windows 10, it seems previous workaround doesn't match this
-  new windows version, well it was the message string, now set correctly to "TaskbarCreated"
-- 15-12-01
-  Added support to trigger default action of taskbar's button 'task views'
-- 15-11-02
-  DPI Aware support, since Delphi offers a bad support with custom components
-- 15-10-12
-  A complete rewrite in order to only use it on Windows 10
-
-}
-unit Main;
+ï»¿unit Main;
 
 interface
 
 uses
   Windows, Messages, SysUtils, Variants, Classes, Graphics,
-  Controls, Forms, Dialogs, ExtCtrls, ShellApi, Menus, Registry, //System.Generics.Collections,
-  VirtualDesktopManager, MultiMon
+  Controls, Forms, Dialogs, ExtCtrls, ShellApi, Menus, {$IFDEF VER200}Registry{$ELSE}Win.Registry{$ENDIF}, //System.Generics.Collections,
+  VirtualDesktopManager, MultiMon, Generics.Collections,
+  actionsHandler, settingsHelper, MouseHook
   ;
 
 const
   WM_DPICHANGED = $02E0;
-  WM_MOUSE_EVENT = WM_USER + 100;
 
 type
-
-  PMSLLHOOKSTRUCT = ^TMSLLHOOKSTRUCT;
-  TMSLLHOOKSTRUCT = record
-    pt: TPoint;             // Mouse Coordinates
-    mouseData: DWORD;       // Additional mouse data
-    flags: DWORD;           // Event-injection flags
-    time: DWORD;            // Timestamp
-    dwExtraInfo: ULONG_PTR; // Extra information
-  end;
-
   THotArea = (haNone, haLeft, haTopLeft, haTop, haTopRight, haRight, haBottomRight, haBottom, haBottomLeft);
+var
+  GHotActions: TDictionary<string, THotActionDefinition>; // Global dictionary
 
+type
+  // to check those keys state
+  TModifier = (mkCtrl, mkAlt, mkShift, mkWin);
+  TModifierSet = set of TModifier;
+
+type
   TfrmMain = class(TForm)
-    tmrHotSpot: TTimer;
     PopupMenu1: TPopupMenu;
     Exit1: TMenuItem;
     mnuAutorun: TMenuItem;
@@ -134,7 +34,8 @@ type
     tmFullScreen: TMenuItem;
     tmLine2: TMenuItem;
     LogWindow1: TMenuItem;
-    procedure tmrHotSpotTimer(Sender: TObject);
+    mniEnabled: TMenuItem;
+    DesktopClick1: TMenuItem;
     procedure FormCreate(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
     procedure Exit1Click(Sender: TObject);
@@ -144,6 +45,8 @@ type
     procedure Advanced1Click(Sender: TObject);
     procedure tmFullScreenClick(Sender: TObject);
     procedure LogWindow1Click(Sender: TObject);
+    procedure mniEnabledClick(Sender: TObject);
+    procedure DesktopClick1Click(Sender: TObject);
   private
     { Private declarations }
     iconData: TNotifyIconData;
@@ -153,12 +56,12 @@ type
     hotActionDelay: Integer;
     hotActionDelayCounter: Integer;
     FRegisteredSessionNotification: Boolean;
+
     procedure Iconito(var Msg: TMessage); message WM_USER + 1;
     procedure HotAction(hAction: string);
     procedure AutoStartState;
     procedure RegAutoStart(registerasrun: boolean = true);
     procedure WMDpiChanged(var Message: TMessage); message WM_DPICHANGED;
-    procedure WMMouseEvent(var Message: TMessage); message WM_MOUSE_EVENT;
     procedure RegisterRawInput;
     procedure ProcessRawInput(var Message: TMessage);
   protected
@@ -168,12 +71,18 @@ type
     procedure CurrentDesktopChanged(Sender: TObject; OldDesktop, NewDesktop: TVirtualDesktop);
     procedure CurrentDesktopChangedW11(Sender: TObject; OldDesktop, NewDesktop: TVirtualDesktopW11);
 
+  private
+    procedure MouseDesktopClicked(Sender: TObject);
+    procedure MouseTaskbarClicked(Sender: TObject);
   public
     { Public declarations }
     procedure CreateParams(var Params: TCreateParams); override;
     procedure UpdateTrayIcon(grayed: boolean = False; recreate: Boolean = False);
-    procedure Log(const Msg: string);
+    procedure Log(const Msg: string; StrictLog: Boolean = False);
     function GetTaskViewTitleFromMUI: string;
+
+    procedure RegisterHotActions; // Method to register all built-in actions
+    procedure UnregisterHotActions;
   end;
 
 var
@@ -181,23 +90,51 @@ var
   CurrentForegroundHwnd: HWND;
   wmTaskbarRestartMsg: Cardinal;
   taskViewTitle: string;
-
-  // Mouse Hook DLL function declarations
-//  function InstallMouseHook(hTargetWnd: HWND): Boolean; stdcall; external 'WINXCORNERS.DLL';
-//  function UninstallMouseHook: Boolean; stdcall; external 'WINXCORNERS.DLL';
-//  procedure NotifyTargetReady; stdcall; external 'WINXCORNERS.DLL';
+  Settings: TAppSettings;
+  Hook: TMouseHook;
 
 implementation
 
 uses
-  functions, frmSettings, osdgui, frmAdvanced, Types, hotkeyhelper, frmLoggingWindow;
+  functions, frmSettings, osdgui, frmAdvanced, Types, hotkeyhelper, frmLoggingWindow, XCombobox;
 {$R *.dfm}
 
-const
-  WM_MOUSE_COORDS = WM_USER + 9;
+function GetCurrentModifiers: TModifierSet;
+begin
+  Result := [];
+  if (GetAsyncKeyState(VK_CONTROL) and $8000) <> 0 then Include(Result, mkCtrl);
+  if (GetAsyncKeyState(VK_MENU) and $8000) <> 0 then Include(Result, mkAlt);
+  if (GetAsyncKeyState(VK_SHIFT) and $8000) <> 0 then Include(Result, mkShift);
+  if ((GetAsyncKeyState(VK_LWIN) and $8000) <> 0) or
+     ((GetAsyncKeyState(VK_RWIN) and $8000) <> 0) then
+    Include(Result, mkWin);
+end;
+
+function GetRequiredModifiers(ACombo: TXCombobox): TModifierSet;
+begin
+  Result := [];
+  if ACombo.ShowCtrlKey then Include(Result, mkCtrl);
+  if ACombo.ShowAltKey then Include(Result, mkAlt);
+  if ACombo.ShowShiftKey then Include(Result, mkShift);
+  if ACombo.ShowWinKey then Include(Result, mkWin);
+end;
+
+function MatchModifiers(ACombo: TXCombobox; Strict: Boolean): Boolean;
+var
+  Required, Current: TModifierSet;
+begin
+  Required := GetRequiredModifiers(ACombo);
+  Current := GetCurrentModifiers;
+
+  if Strict then
+    Result := (Current = Required) // exact match
+  else
+    Result := Required <= Current; // subset: all required keys are pressed
+end;
 
 procedure TfrmMain.Exit1Click(Sender: TObject);
 begin
+  frmTrayPopup.fCloseAllowed := True;
   Close;
 end;
 
@@ -209,12 +146,13 @@ begin
     Application.Terminate;
   end;
 
-//  if not InstallMouseHook(Handle) then
-//    raise Exception.Create('Failed to install mouse hook!');
+  // Initialize our global dictionary in order to handle actions
+  GHotActions := TDictionary<string, THotActionDefinition>.Create;
+  RegisterHotActions;
 
   RegisterRawInput;
 
-  SetPriorityClass(GetCurrentProcess, $4000);
+  SetPriorityClass(GetCurrentProcess, ABOVE_NORMAL_PRIORITY_CLASS); // make it a little bit responsive
 
   taskViewTitle := GetTaskViewTitleFromMUI;
 
@@ -226,10 +164,6 @@ begin
   FormStyle := fsStayOnTop;
   AutoStartState;
 
-  //Screens := TObjectList<TScreens>.Create;
-//  FRegisteredSessionNotification := WTSRegisterSessionNotification(Handle, NOTIFY_FOR_THIS_SESSION);
-
-//  RunHook(Handle);
   if Win32MajorVersion > 10 then
   begin
     if Win32BuildNumber >= 22000 then
@@ -244,24 +178,26 @@ begin
     AllowDarkModeForApp(True);
     SetPreferredAppMode(1);
     DarkMode;
-//    SetPreferredAppMode(1);
-//    DarkMode;
   end;
+
+  Settings := TAppSettings.Create;
+  LoadSettings(Settings);
+
+
 end;
 
 procedure TfrmMain.FormDestroy(Sender: TObject);
 begin
-//  UninstallMouseHook;
-  //Screens.Free;
-//  KillHook;
+  Settings.Free;
+
+  UnregisterHotActions;
+  GHotActions.Free;
+  GHotActions := nil;
 
   if iconData.Wnd <> 0 then
     Shell_NotifyIcon(NIM_DELETE, @iconData);
 
   SystrayIcon.Free;
-
-//  if FRegisteredSessionNotification then
-//    WTSUnRegisterSessionNotification(Handle);
 end;
 
 function TfrmMain.GetTaskViewTitleFromMUI: string;
@@ -278,52 +214,14 @@ begin
 end;
 
 procedure TfrmMain.HotAction(hAction: string);
-// this neat fun method comes from http://stackoverflow.com/questions/12960702/enum-from-string
-type
-  THotAction = (
-    haWindows,
-    haDesktop,
-    haScreenSaver,
-    haMonitorOff,
-    haActionCenter,
-    haStartMenu,
-    haCustomCmd,
-    haCustomCmd2,
-    haCustomCmd3,
-    haCustomCmd4,
-    haToggleOtherWindows,
-    haNoAction);
-const
-  HotActions: array[THotAction]
-  of string = (
-    'All Windows',
-    'Desktop',
-    'Screen Saver',
-    'Monitors Off',
-    'Action Center',
-    'Start Menu',
-    'Custom Command 1',
-    'Custom Command 2',
-    'Custom Command 3',
-    'Custom Command 4',
-    'Hide Windows',
-    '');
-
-  function GetAction(const str: string): THotAction;
-  begin
-    for Result := Low(Result) to High(Result) do
-      if HotActions[Result] = str then
-        Exit;
-    // if nothing matches or is empty we return the no action
-    Result := haNoAction;
-  end;
-
 var
-//  Shell_SecondaryTrayWnd: HWND;
-//  procid: integer;
-  name: array[0..255] of char;
-  namesz: integer;
+  actionDef: THotActionDefinition;
+  name: array[0..255] of Char;
+  namesz: Integer;
   taskViewVisible: Boolean;
+
+
+
 begin
   if frmTrayPopup.tempDisabled then
     Exit;
@@ -348,7 +246,7 @@ begin
   begin
     Log('HotAction event.');
 
-    namesz := GetWindowTextLength(GetForegroundWindow);
+    namesz := GetWindowTextLength(GetForegroundWindow); ///!!!!!!!!!!!!
     if namesz > 0 then
     begin
       GetWindowText(GetForegroundWindow, name, namesz + 1);
@@ -356,148 +254,44 @@ begin
     end;
   end;
 
-  // avoid usage if mouse is in use (buttons down e.g.)
-  // if value is negative, it means is in use (aka held down)
-{  if (GetKeyState(VK_LBUTTON) < 0)
-  or (GetKeyState(VK_MBUTTON) < 0)
-  or (GetKeyState(VK_RBUTTON) < 0)
-  then
-    Exit;}
-  case GetAction(hAction) of
-    haWindows:
+  if Assigned(GHotActions) and GHotActions.TryGetValue(hAction, actionDef) and Assigned(actionDef.Proc) then
+  begin
+    try
+      if frmLogWindow.Visible then
+        Log('Execution action: ' + hAction);
+      actionDef.Proc(hAction); // Execute the associated procedure
+    except
+      on E: Exception do
       begin
-      // let's first attempt using the taskview button
-//      if not TaskbarTaskViewBtnClick then
-        begin
-        //this method works but ironically fails because it only works if app is elevated :V
-        //GetWindowThreadProcessId(GetForegroundWindow, @procid);
-        //if ProcessIsElevated(OpenProcess(PROCESS_ALL_ACCESS, False, procid)) then
-          //SwitchToThisWindow(Application.Handle, True);
+        Log('Error executing action "' + hAction + '": ' + E.Message);
+        // showmessage? maybe too annoying
+      end;
+    end;
+  end
+  else
+  begin
+    // no actions Log ?
+  end;
 
-          //Windows.UI.Core.CoreWindow = classname of the Windows 10 Task View
+  Exit;
 
-//          if ((Win32BuildNumber >= 22000) and (GetForegroundWindow = FindWindow('XamlExplorerHostIslandWindow', PChar(taskViewTitle))))
-//          or ((Win32BuildNumber < 22000) and (GetForegroundWindow = FindWindow('Windows.UI.Core.CoreWindow', PChar(taskViewTitle)))) then
-          if taskViewVisible then          
-          begin
-              Log('Task View found in foreground, let''s close it!');
-              THotkeyInvoker.Instance.InvokeHotKey('escape')
-//            if GetForegroundWindow <> FindWindow('MultitaskingViewFrame','Vista Tareas') then  //XamlExplorerHostIslandWindow on Win11
-//          if GetForegroundWindow = FindWindow('MultitaskingViewFrame', nil) then // for ctrl+alt+tab
-//            THotkeyInvoker.Instance.InvokeHotKey('escape')
-          end
-          else
-          begin
-            SwitchToThisWindowEx(Application.Handle, True);
-
-//          ShellExecute(0, 'open', 'C:\Windows\explorer.exe', 'shell:::{3080F90E-D7AD-11D9-BD98-0000947B0257}', nil, SW_SHOWNORMAL);
-//          keybd_event(VK_LWIN, MapVirtualKey(VK_LWIN, 0), 0, 0);
-//          Sleep(10);
-//          keybd_event(VK_TAB, MapVirtualKey(VK_TAB, 0), 0, 0);
-//          Sleep(10);
-//          keybd_event(VK_TAB, MapVirtualKey(VK_TAB, 0), KEYEVENTF_KEYUP, 0);
-//          Sleep(100);
-//          keybd_event(VK_LWIN, MapVirtualKey(VK_LWIN, 0), KEYEVENTF_KEYUP, 0);
-//          Sleep(100);
-            THotkeyInvoker.Instance.InvokeHotKey('_win+tab');
-          end;
-        end;
-      end;
-    haActionCenter:
-      begin
-//        SwitchToThisWindow(Application.Handle, True);
-//        keybd_event(VK_LWIN, MapVirtualKey(VK_LWIN, 0), 0, 0);
-//        Sleep(10);
-//        keybd_event(Ord('A'), MapVirtualKey(Ord('A'), 0), 0, 0);
-//        Sleep(10);
-//        keybd_event(Ord('A'), MapVirtualKey(Ord('A'), 0), KEYEVENTF_KEYUP, 0);
-//        Sleep(100);
-//        keybd_event(VK_LWIN, MapVirtualKey(VK_LWIN, 0), KEYEVENTF_KEYUP, 0);
-//        Sleep(100);
-          THotkeyInvoker.Instance.InvokeHotKey('_win+a');
-      end;
-    haDesktop:
-      begin
-        SwitchToThisWindowEx(Application.Handle, True);
-//        ShellExecute(0, 'open', 'C:\Windows\explorer.exe', 'shell:::{3080F90D-D7AD-11D9-BD98-0000947B0257}', nil, SW_SHOWNORMAL);
-//        keybd_event(VK_LWIN, MapVirtualKey(VK_LWIN, 0), 0, 0);
-//        Sleep(10);
-//        keybd_event(Ord('D'), MapVirtualKey(Ord('D'), 0), 0, 0);
-//        Sleep(10);
-//        keybd_event(Ord('D'), MapVirtualKey(Ord('D'), 0), KEYEVENTF_KEYUP, 0);
-//        Sleep(100);
-//        keybd_event(VK_LWIN, MapVirtualKey(VK_LWIN, 0), KEYEVENTF_KEYUP, 0);
-//        Sleep(100);
-        THotkeyInvoker.Instance.InvokeHotKey('_win+d');
-      end;
-    haScreenSaver:
-      begin
-        SendMessage(Application.Handle, WM_SYSCOMMAND, SC_SCREENSAVE, 0);
-      end;
-    haMonitorOff:
-      begin
-        SendMessage(Application.Handle, WM_SYSCOMMAND, SC_MONITORPOWER, 2);
-      end;
-    haCustomCmd:
-      begin
-        if frmAdvSettings.chkCustom.Checked then
-        begin
-          RunCommand(cmdcli[0], cmdarg[0], not frmAdvSettings.chkHidden.Checked);
-        end;
-      end;
-    haCustomCmd2:
-      begin
-        if frmAdvSettings.chkCustom.Checked then
-        begin
-          RunCommand(cmdcli[1], cmdarg[1], not frmAdvSettings.chkHidden.Checked);
-        end;
-      end;
-    haCustomCmd3:
-      begin
-        if frmAdvSettings.chkCustom.Checked then
-        begin
-          RunCommand(cmdcli[2], cmdarg[2], not frmAdvSettings.chkHidden.Checked);
-        end;
-      end;
-    haCustomCmd4:
+  //customaction
       begin
         if frmAdvSettings.chkCustom.Checked then
         begin
           RunCommand(cmdcli[3], cmdarg[3], not frmAdvSettings.chkHidden.Checked);
         end;
       end;
-    haToggleOtherWindows:
-      begin
-        keybd_event(VK_LWIN, MapVirtualKey(VK_LWIN, 0), 0, 0);
-        Sleep(10);
-        keybd_event(VK_HOME, MapVirtualKey(VK_HOME, 0), 0, 0);
-        Sleep(10);
-        keybd_event(VK_HOME, MapVirtualKey(VK_HOME, 0), KEYEVENTF_KEYUP, 0);
-        Sleep(100);
-        keybd_event(VK_LWIN, MapVirtualKey(VK_LWIN, 0), KEYEVENTF_KEYUP, 0);
-        Sleep(100);
 
-      // to minimize, not yet included xD
-      {Shell_SecondaryTrayWnd := FindWindow('Shell_SecondaryTrayWnd', nil);
-      if IsWindow(GetForegroundWindow)
-      and (GetForegroundWindow <> Shell_SecondaryTrayWnd)
-       then
-        PostMessage(GetForegroundWindow, WM_SYSCOMMAND, SC_MINIMIZE, 0);}
-      end;
-    haStartMenu:
-      begin
-        Perform(WM_SYSCOMMAND, SC_TASKLIST, 0);
-      end;
-    haNoAction:
-      begin
-      end;
-  end;
 end;
 
 procedure TfrmMain.HotSpotAction(MPos: TPoint);
 const
   HOTAREA = 10;
 var
+  Monitor: TMonitor;
+  lMonitor: HMONITOR;
+  MonitorInfo: TMonitorInfo;
   Screen1: TRect;
   I: Integer;
   HotActionDelayEnabled: Boolean;
@@ -518,98 +312,107 @@ var
       and (MPos.Y <= Screen1.Bottom - 1) and (MPos.Y > Screen1.Bottom - HotArea) then
         Result := haBottomRight;
   end;
+
+  procedure ApplyCorner(ACombo: TXCombobox; ACornerDelayChecked,
+    ACornerDelayEnabled: Boolean; ADelayIndex, ALeft, ATop: Integer);
+  begin
+    if not MatchModifiers(ACombo, False) then Exit;
+    hotActionStr := ACombo.Caption;
+    HotActionDelayEnabled := frmAdvSettings.chkDelayGlobal.Checked or ACornerDelayChecked;
+    if ACornerDelayEnabled then
+      hotActionDelay := ADelayIndex + 1;
+    frmOSD.Left := ALeft;
+    frmOSD.Top := ATop;
+  end;
 begin
+  HotActionDelayEnabled := False;
+  lMonitor := MonitorFromPoint(MPos, MONITOR_DEFAULTTONEAREST);
+  Monitor := nil;
   for I := 0 to Screen.MonitorCount - 1 do
   begin
-    Screen1 := Screen.Monitors[I].BoundsRect;
-    if (MPos.X >= Screen1.Left) and (MPos.X < Screen1.Right)
-      and (MPos.Y >= Screen1.Top) and (MPos.Y < Screen1.Bottom)
-    then
-    begin // limit to check mouse coordinates within a monitor area
+    if Screen.Monitors[I].Handle = lMonitor then
+    begin
+      Monitor := Screen.Monitors[I];
+      Break;
+    end;
+  end;
 
-      hotActionDelay := frmAdvSettings.cbValDelayGlobal.ItemIndex + 1; // start from 1 loop, since 0 would be disabled
-      case GetHotArea() of
-        haTopLeft:
-          begin
-            hotActionStr := frmTrayPopup.XCombo1.Caption;
-            HotActionDelayEnabled := frmAdvSettings.chkDelayGlobal.Checked or frmAdvSettings.chkDelayTopLeft.Checked;
-            if frmAdvSettings.chkDelayTopLeft.Enabled then
-              hotActionDelay := frmAdvSettings.cbValDelayTopLeft.ItemIndex + 1;
-            frmOSD.Left := Screen1.Left;
-            frmOSD.Top := Screen1.Top;
-          end;
-        haTopRight:
-          begin
-            hotActionStr := frmTrayPopup.XCombo2.Caption;
-            HotActionDelayEnabled := frmAdvSettings.chkDelayGlobal.Checked or frmAdvSettings.chkDelayTopRight.Checked;
-            if frmAdvSettings.chkDelayTopRight.Enabled then
-              hotActionDelay := frmAdvSettings.cbValDelayTopRight.ItemIndex + 1;
-            frmOSD.Left := Screen1.Right - frmOSD.Width;
-            frmOSD.Top := Screen1.Top;
-          end;
-        haBottomLeft:
-          begin
-            hotActionStr := frmTrayPopup.XCombo3.Caption;
-            HotActionDelayEnabled := frmAdvSettings.chkDelayGlobal.Checked or frmAdvSettings.chkDelayBotLeft.Checked;
-            if frmAdvSettings.chkDelayBotLeft.Enabled then
-              hotActionDelay := frmAdvSettings.cbValDelayBotLeft.ItemIndex + 1;
-            frmOSD.Left := Screen1.Left;
-            frmOSD.Top := Screen1.Bottom - frmOSD.Height;
-          end;
-        haBottomRight:
-          begin
-            hotActionStr := frmTrayPopup.XCombo4.Caption;
-            HotActionDelayEnabled := frmAdvSettings.chkDelayGlobal.Checked or frmAdvSettings.chkDelayBotRight.Checked;
-            if frmAdvSettings.chkDelayBotRight.Enabled then
-              hotActionDelay := frmAdvSettings.cbValDelayBotRight.ItemIndex + 1;
-            frmOSD.Left := Screen1.Right - frmOSD.Width;
-            frmOSD.Top := Screen1.Bottom - frmOSD.Height;
-          end;
-        else
-        begin
-          OnHotSpot := False;
-          frmOSD.Hide;
-          break;// to no do the code below
-        end;
-      end; //.case of
+  if Monitor = nil then
+    Exit;
 
-      if not OnHotSpot then
+
+  Screen1 := Monitor.BoundsRect; //Screen.Monitors[I].BoundsRect;
+  hotActionStr := '-- nothing --'; // by default do nothing
+  hotActionDelay := frmAdvSettings.cbValDelayGlobal.ItemIndex + 1; // start from 1 loop, since 0 would be disabled
+  case GetHotArea() of
+    haTopLeft:
+      ApplyCorner(frmTrayPopup.XCombobox1,
+        frmAdvSettings.chkDelayTopLeft.Checked, frmAdvSettings.chkDelayTopLeft.Enabled,
+        frmAdvSettings.cbValDelayTopLeft.ItemIndex, Screen1.Left, Screen1.Top);
+    haTopRight:
+      ApplyCorner(frmTrayPopup.XCombobox2,
+        frmAdvSettings.chkDelayTopRight.Checked, frmAdvSettings.chkDelayTopRight.Enabled,
+        frmAdvSettings.cbValDelayTopRight.ItemIndex, Screen1.Right - frmOSD.Width, Screen1.Top);
+    haBottomLeft:
+      ApplyCorner(frmTrayPopup.XCombobox3,
+        frmAdvSettings.chkDelayBotLeft.Checked, frmAdvSettings.chkDelayBotLeft.Enabled,
+        frmAdvSettings.cbValDelayBotLeft.ItemIndex, Screen1.Left, Screen1.Bottom - frmOSD.Height);
+    haBottomRight:
+      ApplyCorner(frmTrayPopup.XCombobox4,
+        frmAdvSettings.chkDelayBotRight.Checked, frmAdvSettings.chkDelayBotRight.Enabled,
+        frmAdvSettings.cbValDelayBotRight.ItemIndex, Screen1.Right - frmOSD.Width, Screen1.Bottom - frmOSD.Height);
+    else
+    begin
+      OnHotSpot := False;
+      frmOSD.Hide;
+      Exit; // not in hot area
+    end;
+  end;
+
+  if not OnHotSpot then
+  begin
+    OnHotSpot := True;
+    if Trim(hotActionStr) = '' then Exit;
+//    if not frmTrayPopup.EsSwitch1.Checked then Exit;
+    if not mniEnabled.Checked then Exit;
+
+    { TODO : If All Windows switcher, allow mouse dragging, otherwise not, need improvement }
+    if hotActionStr <> 'All Windows' then
+      if (GetKeyState(VK_LBUTTON) < 0)
+        or (GetKeyState(VK_MBUTTON) < 0)
+        or (GetKeyState(VK_RBUTTON) < 0)
+        then
+          Exit;
+
+
+
+
+    // let's stop if -- nothing -- is to be done
+    if hotActionStr = '-- nothing --' then
+      Exit;
+
+    CurrentForegroundHwnd := GetForegroundWindow;
+
+    if HotActionDelayEnabled then
       begin
-        OnHotSpot := True;
-        if Trim(hotActionStr) = '' then Exit;
-        if not frmTrayPopup.XCheckbox1.Checked then Exit;
-        // avoid usage if mouse is in use (buttons down e.g.)
-        // if value is negative, it means is in use (aka held down)
-        if (GetKeyState(VK_LBUTTON) < 0)
-          or (GetKeyState(VK_MBUTTON) < 0)
-          or (GetKeyState(VK_RBUTTON) < 0)
-          then
-            Exit;
-
-        if HotActionDelayEnabled then
+        hotActionDelayCounter := 0;
+        tmrDelay.Enabled := True;
+        if frmAdvSettings.chkShowCount.Checked then
+        begin
+          frmOSD.DrawBubble(IntToStr(hotActionDelay - hotActionDelayCounter));
+          if frmAdvSettings.chkFullScreen.Checked then
           begin
-            hotActionDelayCounter := 0;
-            tmrDelay.Enabled := True;
-            if frmAdvSettings.chkShowCount.Checked then
-            begin
-              frmOSD.DrawBubble(IntToStr(hotActionDelay - hotActionDelayCounter));
-              if frmAdvSettings.chkFullScreen.Checked then
-              begin
-                if not DetectFullScreenApp then
-                  frmOSD.Show;
-              end
-              else
-                frmOSD.Show;
-            end;
+            if not DetectFullScreenApp then
+              frmOSD.Show;
           end
           else
-            HotAction(hotActionStr);
+            frmOSD.Show;
         end;
-      end;
+      end
+      else
+        HotAction(hotActionStr);
+    end;
 
-    // let's break here since the other monitors won't be necessary to check against
-    break;
-  end;//
 end;
 
 procedure TfrmMain.Iconito(var Msg: TMessage);
@@ -619,35 +422,46 @@ begin
   if Msg.LParam = WM_RBUTTONUP then
   begin
     GetCursorPos(coord);
-{    if IsWindowVisible(Form2.Handle) then
-      About1.Enabled := False
-    else
-      About1.Enabled := True;}
-    frmTrayPopup.Timer2.Enabled := False; // this will fix twice clicks on popup menu if form2 is visble
+    frmTrayPopup.tmrFormFocus.Enabled := False; // this will fix twice clicks on popup menu if form2 is visble
     frmTrayPopup.Close;
+    SetForegroundWindow(Handle); // Important as Windows explicitly asks to popup a menu by having the form focused, otherwise it will show but if not clicked remains visible
     PopupMenu1.Popup(coord.X, coord.Y);
     PostMessage(Handle, WM_NULL, 0, 0);
-    SwitchToThisWindow(PopupMenu1.Handle, True);
   end
   else if Msg.LParam = WM_LBUTTONUP then
   begin
-    if not IsWindowVisible(frmTrayPopup.Handle) then
+//    if not IsWindowVisible(frmTrayPopup.Handle) then
+//      frmTrayPopup.Show
+//    else
+//      frmTrayPopup.Close
+    if frmTrayPopup.Visible and (frmTrayPopup.fAnimationProgress = 1.0) then
+      frmTrayPopup.HideFormAnimated
+    else if not frmTrayPopup.Visible and (frmTrayPopup.fAnimationProgress = 0.0) then
+      frmTrayPopup.ShowFormAnimated
+    else // Reverse Animation
     begin
+      frmTrayPopup.fIsShowing := not frmTrayPopup.fIsShowing;
+      frmTrayPopup.tmrAnimate.Enabled := True;
+    end;
 
-      frmTrayPopup.Show;
 
-    end
-    else
-      frmTrayPopup.Close
   end;
 
 
 end;
 
-procedure TfrmMain.Log(const Msg: string);
+procedure TfrmMain.Log(const Msg: string; StrictLog: Boolean = False);
 var
   TimeStamp: string;
 begin
+  if not Assigned(frmLogWindow) then Exit;
+
+  if StrictLog then
+  begin
+     if not frmLogWindow.Visible or not frmLogWindow.chkMonMouse.Checked then
+      Exit;
+  end;
+
   if frmLogWindow.Visible then
   begin
     TimeStamp := FormatDateTime('yyyy-mm-dd hh:nn:ss.zzz', Now);
@@ -689,10 +503,10 @@ begin
 
           Cur := 0;
           try
-            // the DLL hook doesn't return correct coordinates
             if not Windows.GetCursorPos(MPos) then
               MPos := Point(120, 120);
             Cur := GetForegroundWindow; // it will likely fail on windows locked (Win+L)
+            Log(Format('Current Foreground: %d', [Cur]), True);
           except
             Cur := 0;
           end;
@@ -702,7 +516,7 @@ begin
             HotSpotAction(MPos);
           end;
 
-          if frmLogWindow.Visible and frmLogWindow.chkMonMouse.Checked then
+          if Assigned(frmLogWindow) and frmLogWindow.Visible and frmLogWindow.chkMonMouse.Checked then
             Log(Format('X:%d, Y:%d',[MPos.X, MPos.Y]));
 
 //          frmLogWindow.Memo1.Lines.Add(Format('Mouse Delta: X=%d, Y=%d', [Mouse.lLastX, Mouse.lLastY]));
@@ -734,6 +548,48 @@ begin
   finally
     reg.Free;
   end;
+end;
+
+procedure TfrmMain.RegisterHotActions;
+var
+  actionDef: THotActionDefinition;
+begin
+  if Assigned(GHotActions) then
+    GHotActions.Clear
+  else
+    Exit;
+
+  actionDef.Name := 'All Windows';
+  actionDef.Proc := actAllWindows;
+  GHotActions.Add(actionDef.Name, actionDef);
+
+  actionDef.Name := 'Desktop';
+  actionDef.Proc := actShowDesktop;
+  GHotActions.Add(actionDef.Name, actionDef);
+
+  actionDef.Name := 'Screen Saver';
+  actionDef.Proc := actRunScreenSaver;
+  GHotActions.Add(actionDef.Name, actionDef);
+
+  actionDef.Name := 'Monitor Off';
+  actionDef.Proc := actTurnMonitorOff;
+  GHotActions.Add(actionDef.Name, actionDef);
+
+  actionDef.Name := 'Action Center';
+  actionDef.Proc := actActionCenter;
+  GHotActions.Add(actionDef.Name, actionDef);
+
+  actionDef.Name := 'Start Menu';
+  actionDef.Proc := actInvokeStartMenu;
+  GHotActions.Add(actionDef.Name, actionDef);
+
+  actionDef.Name := 'Hide Windows';
+  actionDef.Proc := actToggleOtherWindows;
+  GHotActions.Add(actionDef.Name, actionDef);
+
+  actionDef.Name := '-- nothing --';
+  actionDef.Proc := nil;
+  GHotActions.Add(actionDef.Name, actionDef);
 end;
 
 procedure TfrmMain.RegisterRawInput;
@@ -770,36 +626,10 @@ begin
   frmOSD.DrawBubble(IntToStr(hotActionDelay - hotActionDelayCounter));
 end;
 
-procedure TfrmMain.tmrHotSpotTimer(Sender: TObject);
-var
-  MPos: TPoint;
-//  Desk: HDESK;
-  Cur: THandle;
+procedure TfrmMain.UnregisterHotActions;
 begin
-  Exit;
-//  Desk := OpenInputDesktop(0, False, READ_CONTROL or DESKTOP_READOBJECTS);
-//  if Desk <> NULL then
-//  begin
-  Cur := 0;
-  try
-    // fix for some screen resolutions changing or some errors, avoid a hot screen accidental invoke
-    if not Windows.GetCursorPos(MPos) then
-      MPos := Point(120, 120);
-      // LogonUI (Ctrl+Alt+Del) doesn't return GetForegroundWindow
-    Cur := GetForegroundWindow;
-  except
-    Cur := 0;
-//      CloseHandle(Desk);
-    Exit;
-  end;
-  if cur = 0 then
-    Exit;
-//    CloseHandle(Desk);
-//  end
-//  else Exit;
-//  frmAdvSettings.Caption := IntToStr(MPos.X);
-  HotSpotAction(MPos);
-
+  if Assigned(GHotActions) then
+    GHotActions.Clear;
 end;
 
 procedure TfrmMain.UpdateTrayIcon(grayed: boolean = False; recreate: Boolean = False);
@@ -830,7 +660,7 @@ begin
 
   with iconData do
   begin
-    {$ifdef ver360}
+    {$ifdef ver370}
     cbSize := iconData.SizeOf;
     {$else}
     cbSize := SizeOf(iconData);
@@ -879,36 +709,17 @@ begin
   Self.PixelsPerInch := LOWORD(Message.WParam);
 end;
 
-procedure TfrmMain.WMMouseEvent(var Message: TMessage);
-var
-  Cur: THandle;
-  MPos: TPoint;
-begin
-  Cur := 0;
-  try
-    // the DLL hook doesn't return correct coordinates
-    if not Windows.GetCursorPos(MPos) then
-    MPos := Point(120, 120);
-
-    Cur := GetForegroundWindow; // it will likely fail on windows locked (Win+L)
-  except
-    Cur := 0;
-  end;
-
-  if Cur <> 0 then
-  begin
-    HotSpotAction(MPos);
-  end;
-
-  if frmLogWindow.Visible and frmLogWindow.chkMonMouse.Checked then
-    Log(Format('X:%d, Y:%d',[MPos.X, MPos.Y]));
-//  frmAdvSettings.Caption := IntToStr(MPos.X); // just to check if the mouse coordinates are correct
-
-//  NotifyTargetReady; // tell the mouse hook we are ready for new messages
-end;
-
 procedure TfrmMain.WndProc(var Msg: TMessage);
 begin
+  if Msg.Msg = WM_DISPLAYCHANGE then
+  begin
+    Log('WM_DISPLAYCHANGE - re caching monitors info', True);
+    // Refresh monitor's handles for Hot Action to work again on new monitors
+    Screen.MonitorCount;
+    Screen.MonitorFromWindow(0);
+  end;
+
+
   if Msg.Msg = wmTaskbarRestartMsg then
   begin
     UpdateTrayIcon(False, True);
@@ -954,6 +765,11 @@ begin
         end;
     end;
   end;
+
+//  if Msg.Msg = WM_DEVICECHANGE then
+//  begin
+//    RegisterRawInput; // re-register to continue tracking if for some reason it stopped on multimonitor changes
+//  end;
 
   inherited WndProc(Msg);
 end;
@@ -1005,6 +821,45 @@ begin
   DesktopManagerW11.MoveWindowToDesktop(Handle, NewDesktop);
 end;
 
+procedure TfrmMain.DesktopClick1Click(Sender: TObject);
+begin
+  DesktopClick1.Checked := not DesktopClick1.Checked;
+  if DesktopClick1.Checked then
+  begin
+    if not Assigned(Hook) then
+      Hook := TMouseHook.Create;
+    Hook.RequireDoubleClick := False;
+
+    Hook.OnDesktopClicked := MouseDesktopClicked;
+//    Hook.OnTaskbarBlankClicked := MouseTaskbarClicked;
+    Hook.Install;
+  end
+  else
+  begin
+    if Assigned(Hook) then
+      Hook.Uninstall;
+  end;
+end;
+
+procedure TfrmMain.mniEnabledClick(Sender: TObject);
+begin
+  if Assigned(frmTrayPopup) then
+  begin
+    mniEnabled.Checked := not mniEnabled.Checked;
+    frmTrayPopup.tempDisabled := not mniEnabled.Checked;
+    if frmTrayPopup.tempDisabled then
+    begin
+      SetAlphaColorPicture(GetAccentColor, 75, frmTrayPopup.imgScreenShape.Picture);
+      UpdateTrayIcon(True);
+    end
+    else
+    begin
+      SetAlphaColorPicture(GetAccentColor, 250, frmTrayPopup.imgScreenShape.Picture);
+      UpdateTrayIcon();
+    end;
+  end;
+end;
+
 procedure TfrmMain.mnuAutorunClick(Sender: TObject);
 begin
   if mnuAutorun.Checked then
@@ -1013,6 +868,35 @@ begin
     RegAutoStart;
 
   mnuAutorun.Checked := not mnuAutorun.Checked;
+end;
+
+procedure TfrmMain.MouseDesktopClicked(Sender: TObject);
+begin
+  if DetectFullScreen3D or DetectFullScreenApp then
+    Exit;
+
+  if IsDesktopShown then
+  begin
+    SetDesktopShowState(False);
+    Sleep(100);
+    SwitchToThisWindowEx(CurrentForegroundHwnd, True);
+  end
+  else
+    SetDesktopShowState(True);
+
+end;
+
+procedure TfrmMain.MouseTaskbarClicked(Sender: TObject);
+begin
+  if IsDesktopShown then
+  begin
+    SetDesktopShowState(False);
+    Sleep(100);
+    SwitchToThisWindowEx(CurrentForegroundHwnd, True);
+  end
+  else
+    SetDesktopShowState(True);
+
 end;
 
 end.
